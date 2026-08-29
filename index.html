@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"/>
+<title>Nhà Trọ Trung Hiếu V9 - Fix lỗi phòng NULL</title>
+
+<!-- ===== PWA: Manifest & Icon ===== -->
+<link rel="manifest" href="manifest.json"/>
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png"/>
+<link rel="icon" type="image/png" sizes="16x16" href="icon-16.png"/>
+<link rel="shortcut icon" href="favicon.ico"/>
+
+<!-- ===== PWA: iPhone / iOS Safari ===== -->
+<link rel="apple-touch-icon" href="icon-180.png"/>
+<link rel="apple-touch-icon" sizes="120x120" href="icon-120.png"/>
+<link rel="apple-touch-icon" sizes="152x152" href="icon-152.png"/>
+<link rel="apple-touch-icon" sizes="167x167" href="icon-167.png"/>
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black"/>
+<meta name="apple-mobile-web-app-title" content="Trung Hiếu"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#0f172a"/>
+<meta name="format-detection" content="telephone=no"/>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Be+Vietnam+Pro:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body { font-family: Inter, sans-serif; -webkit-text-size-adjust: 100%; }
+.viet-title { font-family: "Be Vietnam Pro", sans-serif; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+#invoiceBox { overflow-x: auto; }
+#settingsModal { animation: fadeIn 0.2s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+/* Tránh bị tai thỏ/thanh home iPhone che nội dung khi chạy chế độ standalone */
+body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+</style>
+</head>
+<body class="bg-[#f6f7f9] text-slate-800">
+
+<header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-sm">
+  <div class="max-w-[1400px] mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-10 h-10 bg-black text-white flex items-center justify-center font-bold rounded overflow-hidden">
+        <svg viewBox="0 0 200 150" fill="currentColor" class="w-8 h-8">
+            <path d="M10,85 L95,25 L95,60 L60,85 L60,145 L25,145 L25,85 Z"/>
+            <path d="M110,15 L110,145 L145,145 L145,95 L165,95 L165,145 L200,145 L200,85 L145,45 Z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="font-bold viet-title leading-tight text-[13px]">TRUNG HIẾU MINI HOUSE</div>
+        <div class="text-[10px] text-slate-500">V9 • Giới hạn 1057 dòng & Xoá lỗi phòng NULL</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 md:gap-2">
+      <input id="fileInput" type="file" accept=".xlsx,.xls" class="hidden"/>
+      <button id="btnSettings" class="px-2.5 py-2 text-[12px] md:text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-sm" title="Cài đặt Logo & QR">⚙️ Cài đặt</button>
+      <button id="btnUpload" class="px-2.5 py-2 text-[12px] md:text-sm bg-white border rounded-lg hover:bg-slate-50" title="Tải file Excel mới">📁 File</button>
+      <button id="btnSheet" class="px-2.5 py-2 text-[12px] md:text-sm bg-white border rounded-lg hover:bg-slate-50" title="Lấy dữ liệu từ Google Sheet">🔄 Sheet</button>
+      <button id="btnBatch" class="px-3 py-2 text-[12px] md:text-sm bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg disabled:opacity-40 transition-colors shadow-sm" disabled>Tải PNG Hàng Loạt</button>
+      <button id="btnExcel" class="px-3 py-2 text-[12px] md:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg disabled:opacity-40 transition-colors shadow-sm" disabled>Xuất Excel</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1400px] mx-auto px-3 py-3">
+  <div id="uploadZone" class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 md:p-12 text-center transition-colors hover:border-blue-400 cursor-pointer">
+    <div class="text-4xl mb-3">📄</div>
+    <div class="font-bold text-lg viet-title">Kéo thả file Excel NHÀ TRỌ TRUNG HIẾU vào đây</div>
+    <div class="text-sm text-slate-500 mt-2">Giới hạn quét chính xác đến dòng 1057 (Phòng QL)</div>
+    <button id="btnChoose" class="mt-5 px-6 py-2.5 bg-black hover:bg-slate-800 text-white rounded-xl text-sm font-semibold transition-colors">Chọn file Excel</button>
+    <div id="errBox" class="hidden mt-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3 text-left w-full max-w-lg mx-auto"></div>
+  </div>
+
+  <div id="statsBar" class="hidden grid grid-cols-2 md:grid-cols-5 gap-2 mt-3">
+    <div class="bg-white rounded-xl border p-2.5 shadow-sm"><div class="text-[10px] md:text-[11px] text-slate-500 uppercase font-semibold">Tổng phòng</div><div id="statPhong" class="font-bold text-base md:text-lg">0</div></div>
+    <div class="bg-white rounded-xl border p-2.5 shadow-sm"><div class="text-[10px] md:text-[11px] text-slate-500 uppercase font-semibold">Tiền phòng</div><div id="statTienPhong" class="font-bold text-sm md:text-base text-slate-700">0 đ</div></div>
+    <div class="bg-white rounded-xl border p-2.5 shadow-sm"><div class="text-[10px] md:text-[11px] text-slate-500 uppercase font-semibold">Điện</div><div id="statDien" class="font-bold text-sm md:text-base text-amber-600">0 đ</div></div>
+    <div class="bg-white rounded-xl border p-2.5 shadow-sm"><div class="text-[10px] md:text-[11px] text-slate-500 uppercase font-semibold">Nước</div><div id="statNuoc" class="font-bold text-sm md:text-base text-blue-600">0 đ</div></div>
+    <div class="bg-white rounded-xl border p-2.5 bg-[#f0fdf4] border-emerald-200 shadow-sm"><div class="text-[10px] md:text-[11px] text-emerald-700 uppercase font-semibold">Tổng thu</div><div id="statTong" class="font-bold text-sm md:text-base text-emerald-700">0 đ</div></div>
+  </div>
+
+  <div id="topListWrap" class="hidden mt-3 bg-white rounded-xl border shadow-sm">
+    <div class="flex items-center justify-between px-3 py-2.5 border-b gap-2">
+      <div class="font-bold text-[13px] viet-title flex-1">📋 Danh sách phòng (Chạm để xem)</div>
+      <input id="searchTop" placeholder="Tìm tên, phòng..." class="text-[13px] border rounded-lg px-3 py-1.5 w-[140px] md:w-[250px] outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"/>
+    </div>
+    <div class="flex items-center">
+      <button id="scrollLeft" class="hidden md:flex w-10 h-10 border-r items-center justify-center hover:bg-slate-50 font-bold text-lg text-slate-500">‹</button>
+      <div id="topScroll" class="flex gap-2.5 overflow-x-auto p-2.5 scrollbar-hide scroll-smooth flex-1"></div>
+      <button id="scrollRight" class="hidden md:flex w-10 h-10 border-l items-center justify-center hover:bg-slate-50 font-bold text-lg text-slate-500">›</button>
+    </div>
+  </div>
+
+  <div id="content" class="hidden mt-3 flex flex-col gap-3">
+    <div class="order-1 lg:order-2 flex flex-col gap-3">
+      <div class="bg-white rounded-xl border p-2.5 shadow-sm flex items-center justify-between gap-2">
+        <div class="text-[14px] flex-1 truncate"><span class="text-slate-500">Đang xem:</span> <b id="curRoom" class="viet-title text-black">-</b> <span id="curName" class="text-slate-500 text-[13px] font-medium ml-1"></span></div>
+        <div class="flex gap-2 shrink-0">
+          <button id="btnDebug" class="text-[12px] px-3 py-1.5 border hover:bg-slate-50 rounded-lg text-slate-600 font-medium" title="Xem dữ liệu gốc">🔍 Data</button>
+          <button id="btnPngOne" class="text-[12px] px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg shadow-sm transition-colors">📋 Copy ảnh</button>
+        </div>
+      </div>
+      <div id="invoiceBox" class="bg-white rounded-xl border shadow-sm min-h-[500px]"></div>
+      <div id="debugBox" class="hidden bg-white rounded-xl border shadow-sm"></div>
+      
+      <!-- Danh sách bên dưới cho mobile -->
+      <div id="mobileList" class="lg:hidden bg-white rounded-xl border shadow-sm">
+        <div class="p-3 border-b flex justify-between items-center bg-slate-50 rounded-t-xl">
+          <span class="font-bold text-[13px]">Tất cả phòng</span>
+          <input id="searchLeftMobile" placeholder="Tìm..." class="text-[13px] border rounded-lg px-2.5 py-1.5 w-[140px] outline-none focus:border-blue-500"/>
+        </div>
+        <div id="leftListMobile" class="divide-y max-h-[350px] overflow-auto"></div>
+      </div>
+    </div>
+
+    <!-- Cột danh sách desktop -->
+    <div class="hidden lg:flex order-2 lg:order-1 bg-white rounded-xl border shadow-sm flex-col max-h-[85vh] sticky top-[75px] w-[280px]">
+      <div class="p-3 border-b bg-slate-50 rounded-t-xl">
+        <input id="searchLeft" placeholder="Tìm phòng, tên..." class="w-full text-sm border rounded-lg px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"/>
+        <div id="leftCount" class="text-[11px] text-slate-500 mt-2 font-medium"></div>
+      </div>
+      <div id="leftList" class="overflow-auto divide-y"></div>
+    </div>
+  </div>
+
+  <div id="batchProgress" class="hidden fixed bottom-4 left-4 right-4 md:left-auto md:right-4 bg-slate-900 text-white text-[13px] rounded-xl px-5 py-4 shadow-2xl z-50 md:w-[320px]">
+    <div class="flex justify-between items-center font-medium mb-1">
+      <span id="batchText">Đang chuẩn bị...</span>
+      <span id="batchPercent">0%</span>
+    </div>
+    <div class="w-full h-2 bg-slate-700 rounded-full mt-2 overflow-hidden"><div id="batchBar" class="h-full bg-blue-500 transition-all duration-300" style="width:0%"></div></div>
+    <div class="text-[10px] text-slate-400 mt-2 text-center">Vui lòng không đóng trình duyệt lúc này</div>
+  </div>
+</main>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+    <button id="btnCloseSettings" class="absolute top-4 right-4 text-slate-400 hover:text-slate-800 text-2xl leading-none">&times;</button>
+    <h2 class="text-xl font-bold viet-title mb-6">Cài Đặt Hoá Đơn</h2>
+    
+    <div class="space-y-6">
+      <!-- Google Sheet API -->
+      <div>
+        <label class="block text-sm font-semibold mb-2 text-slate-800">Google Sheet API (Apps Script Web App URL)</label>
+        <input type="url" id="inputGasUrl" placeholder="https://script.google.com/macros/s/XXXXX/exec" class="text-sm w-full block border border-slate-200 rounded p-2 mb-1 outline-none focus:border-blue-500" />
+        <div class="text-[11px] text-slate-500">Dán URL Web App sau khi Deploy Apps Script (xem hướng dẫn Code.gs đi kèm). Ai có quyền truy cập cần để "Bất kỳ ai".</div>
+      </div>
+
+      <!-- Logo Upload -->
+      <div>
+        <label class="block text-sm font-semibold mb-2 text-slate-800">Logo Hoá Đơn (Góc trái)</label>
+        <div class="flex gap-4 items-center">
+          <div class="w-16 h-16 border-2 border-dashed border-slate-300 rounded bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 relative">
+            <img id="previewLogo" src="" class="absolute inset-0 w-full h-full object-contain hidden bg-white" />
+            <span id="placeholderLogo" class="text-[10px] text-slate-400 text-center px-1">Mặc định</span>
+          </div>
+          <div class="flex-1">
+            <input type="file" id="inputLogo" accept="image/*" class="text-sm w-full block border border-slate-200 rounded p-1 mb-1" />
+            <button id="btnResetLogo" class="text-[12px] text-red-500 hover:underline">Về logo mặc định</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- QR Upload -->
+      <div>
+        <label class="block text-sm font-semibold mb-2 text-slate-800">Mã QR Thanh Toán</label>
+        <div class="flex gap-4 items-center">
+          <div class="w-16 h-16 border-2 border-dashed border-slate-300 rounded bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 relative">
+            <img id="previewQR" src="" class="absolute inset-0 w-full h-full object-cover hidden bg-white" />
+            <span id="placeholderQR" class="text-[10px] text-slate-400 text-center px-1">Chưa có QR</span>
+          </div>
+          <div class="flex-1">
+            <input type="file" id="inputQR" accept="image/*" class="text-sm w-full block border border-slate-200 rounded p-1 mb-1" />
+            <button id="btnResetQR" class="text-[12px] text-red-500 hover:underline">Xoá mã QR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="mt-8 flex justify-end">
+      <button id="btnSaveSettings" class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-semibold shadow-md">Đóng & Áp dụng</button>
+    </div>
+  </div>
+</div>
+
+<!-- Khu vực render ẩn để tạo PNG hàng loạt -->
+<div id="batchRender" class="fixed left-[-9999px] top-0 w-[800px] bg-white"></div>
+
+<script>
+// --- LOGIC CÀI ĐẶT & ẢNH ---
+const settings = {
+  logo: localStorage.getItem('th_logo') || null,
+  qr: localStorage.getItem('th_qr') || null,
+  gasUrl: localStorage.getItem('th_gasUrl') || ''
+};
+
+function updateSettingsUI() {
+  const pLogo = document.getElementById('previewLogo'); const phLogo = document.getElementById('placeholderLogo');
+  if (settings.logo) { pLogo.src = settings.logo; pLogo.classList.remove('hidden'); phLogo.classList.add('hidden'); }
+  else { pLogo.classList.add('hidden'); phLogo.classList.remove('hidden'); }
+
+  const pQR = document.getElementById('previewQR'); const phQR = document.getElementById('placeholderQR');
+  if (settings.qr) { pQR.src = settings.qr; pQR.classList.remove('hidden'); phQR.classList.add('hidden'); }
+  else { pQR.classList.add('hidden'); phQR.classList.remove('hidden'); }
+
+  const inputGas = document.getElementById('inputGasUrl');
+  if (inputGas) inputGas.value = settings.gasUrl || '';
+}
+
+document.getElementById('btnSettings').onclick = () => { updateSettingsUI(); document.getElementById('settingsModal').classList.remove('hidden'); };
+document.getElementById('btnCloseSettings').onclick = () => document.getElementById('settingsModal').classList.add('hidden');
+document.getElementById('btnSaveSettings').onclick = () => {
+  const gasUrl = (document.getElementById('inputGasUrl').value || '').trim();
+  settings.gasUrl = gasUrl;
+  if (gasUrl) localStorage.setItem('th_gasUrl', gasUrl); else localStorage.removeItem('th_gasUrl');
+  document.getElementById('settingsModal').classList.add('hidden');
+  if (invoices.length > 0 && selectedId !== null) selectRoom(selectedId); // re-render nếu đang có data
+};
+
+function handleImageUpload(inputId, key) {
+  document.getElementById(inputId).onchange = function(e) {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = function(e) { settings[key] = e.target.result; localStorage.setItem(`th_${key}`, e.target.result); updateSettingsUI(); }
+      reader.readAsDataURL(file);
+    }
+  }
+}
+handleImageUpload('inputLogo', 'logo'); handleImageUpload('inputQR', 'qr');
+
+document.getElementById('btnResetLogo').onclick = () => { settings.logo = null; localStorage.removeItem('th_logo'); updateSettingsUI(); document.getElementById('inputLogo').value=""; };
+document.getElementById('btnResetQR').onclick = () => { settings.qr = null; localStorage.removeItem('th_qr'); updateSettingsUI(); document.getElementById('inputQR').value=""; };
+
+
+// --- LOGIC XỬ LÝ SỐ VÀ TIỀN ---
+function parseNumber(v){
+  if(v===null||v===undefined||v==="") return 0;
+  if(typeof v==="number" && !isNaN(v)) return Math.round(v);
+  const s=String(v).trim(); if(!s||s==="-") return 0;
+  const digits=s.replace(/[^0-9\-]/g,""); if(!digits||digits==="-") return 0;
+  const n=parseInt(digits,10); return isNaN(n)?0:n;
+}
+function fmt(n) { return !n ? "0 đ" : Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " đ"; }
+
+function parseRoomCode(code){
+  const c=(code||"").trim().toUpperCase();
+  const m=c.match(/^([A-Z]+)(\d*)(.*)$/); 
+  if(m) return {prefix:m[1], num: m[2]?parseInt(m[2],10):-1, rest:m[3]||"", raw:c};
+  return {prefix:c, num:-1, rest:"", raw:c};
+}
+function naturalRoomCompare(a,b){
+  const pa=parseRoomCode(a), pb=parseRoomCode(b);
+  if(pa.prefix!==pb.prefix) return pa.prefix.localeCompare(pb.prefix,"vi");
+  if(pa.num!==pb.num) return pa.num-pb.num;
+  if(pa.rest!==pb.rest) return pa.rest.localeCompare(pb.rest,"vi");
+  return pa.raw.localeCompare(pb.raw,"vi");
+}
+
+let invoices=[], selectedId=null, fileMeta={thang:5, nam:2026};
+
+function processRows(rowsData){
+  // FIX: Chặn việc đọc quá dòng 1057 (index 1056) theo đúng yêu cầu
+  const rows = rowsData.slice(0, 1057); 
+  
+  const res = [];
+  const processedStarts = [];
+
+  // VÒNG 1: TÌM KIẾM ĐIỂM NEO (Tránh hoàn toàn lỗi do chèn dòng rỗng)
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    
+    let startRow = -1;
+    // Kiểm tra 5 cột đầu tiên để tìm chữ ký của hoá đơn
+    for (let c = 0; c < 5; c++) {
+      const val = String(row[c] || "").toLowerCase().replace(/[:\s]/g, ""); 
+      
+      if (val.includes("kínhgửi") || val.includes("kinhgui")) { startRow = i - 4; break; }
+      if (val.includes("ởphòngsố") || val.includes("ophongso") || val === "phòngsố" || val === "phongso") { startRow = i - 5; break; }
+      if (val === "stt") { startRow = i - 10; break; } 
+    }
+    
+    if (startRow >= 0) {
+      if (!processedStarts.some(s => Math.abs(s - startRow) < 15)) {
+        processedStarts.push(startRow);
+      }
+    }
+  }
+
+  // VÒNG 2: FALLBACK 
+  const totalBlocks = Math.ceil(rows.length / 32);
+  for (let i = 0; i < totalBlocks; i++) {
+    const fixedStart = i * 32;
+    if (!processedStarts.some(s => Math.abs(s - fixedStart) < 15)) {
+      processedStarts.push(fixedStart);
+    }
+  }
+
+  processedStarts.sort((a, b) => a - b);
+  
+  // VÒNG 3: TRÍCH XUẤT DỮ LIỆU TỪ CÁC ĐIỂM BẮT ĐẦU
+  processedStarts.forEach((startRow) => {
+    if (startRow < 0) return;
+    
+    const block = rows.slice(startRow, startRow + 32);
+    while (block.length < 32) block.push(new Array(11).fill(null)); 
+    
+    let ma = String(block[5]?.[2] || "").trim().toUpperCase();
+    if (!ma) ma = String(block[5]?.[3] || "").trim().toUpperCase();
+    if (!ma) ma = String(block[5]?.[1] || "").trim().toUpperCase();
+    
+    // FIX LỖI PHÒNG "NULL": Phải kiểm tra tồn tại row6[k] trước khi String()
+    if (!ma) {
+        const row6 = block[5] || [];
+        for(let k=0; k<row6.length; k++) {
+            if (row6[k] !== null && row6[k] !== undefined) { 
+                const temp = String(row6[k]).trim().toUpperCase();
+                if (temp === "QL" || /^[A-Z0-9]{1,5}$/.test(temp)) { ma = temp; break; }
+            }
+        }
+    }
+
+    if (!ma || ma === "NULL" || ma.length > 20 || ma.toLowerCase().includes("phòng")) return; 
+
+    const ten = String(block[4]?.[2] || "").trim();
+    const thang = parseNumber(block[2]?.[4]) || parseNumber(block[1]?.[10]) || 0;
+    const nam = parseNumber(block[2]?.[6]) || parseNumber(block[0]?.[10]) || 0;
+    
+    const items = [];
+    for (let r = 11; r <= 16; r++) {
+      const rData = block[r];
+      if (!rData) continue;
+      const khoan = String(rData[1] || "").trim();
+      if (!khoan) continue;
+      items.push({ stt: rData[0], khoan, chitiet: rData[3], thanhtien: parseNumber(rData[8]) });
+    }
+    
+    const tongBang = parseNumber(block[17]?.[8]);
+    const phaiTra = parseNumber(block[21]?.[4]);
+    const tongCuoi = parseNumber(block[22]?.[4]);
+    
+    const isKhachTrong = !ten || ten.toLowerCase() === 'trống' || ten === '';
+    const dien = items.find(x => x.khoan.toLowerCase().includes('điện') || x.khoan.toLowerCase().includes('dien'))?.thanhtien || 0;
+    const nuoc = items.find(x => x.khoan.toLowerCase().includes('nước') || x.khoan.toLowerCase().includes('nuoc'))?.thanhtien || 0;
+    const isWarning = isKhachTrong && (dien > 0 || nuoc > 0);
+
+    res.push({
+      id: res.length, maPhong: ma, tenKhach: ten, thang, nam, 
+      items, tongBang, phaiTra, tongCuoi, rawBlock: block, startRow, isWarning
+    });
+  });
+
+  const uniqueRes = Array.from(new Map(res.map(item => [item.maPhong, item])).values());
+  return uniqueRes.sort((a, b) => naturalRoomCompare(a.maPhong, b.maPhong));
+}
+
+function renderInvoiceHTML(inv){
+  if(!inv) return "<div class='p-8 text-center text-slate-400 text-sm'>Chưa chọn phòng</div>";
+  
+  const logoHtml = settings.logo 
+    ? `<img src="${settings.logo}" class="absolute inset-0 w-full h-full object-contain z-10 bg-white" />`
+    : `<svg viewBox="0 0 200 150" fill="#000" class="absolute inset-0 w-full h-full object-contain z-0"><path d="M10,85 L95,25 L95,60 L60,85 L60,145 L25,145 L25,85 Z"/><path d="M110,15 L110,145 L145,145 L145,95 L165,95 L165,145 L200,145 L200,85 L145,45 Z"/></svg>
+       <img src="image.png" alt="TH Logo" class="absolute inset-0 w-full h-full object-contain z-10 bg-white" onerror="this.style.display='none'" />`;
+       
+  const qrHtml = settings.qr
+    ? `<img src="${settings.qr}" class="w-full h-full object-contain rounded" />`
+    : `QR Vietcombank<br/>2308689999<br/><span class="text-slate-400 mt-2 block">(Chưa có QR)</span>`;
+
+  const tenHtml = inv.isWarning 
+    ? `<span class='text-red-600 font-bold'>Trống nhưng có phát sinh điện/nước!</span>` 
+    : (inv.tenKhach||"<span class='text-slate-400 italic font-normal'>(trống)</span>");
+    
+  const roomBg = inv.isWarning ? 'bg-red-200 text-red-900' : 'bg-yellow-200 text-black';
+
+  return `
+  <div class="p-4 md:p-8 bg-white text-[13px] leading-[1.5] w-full max-w-[800px] mx-auto relative" id="invInner">
+    <div class="flex justify-between items-start border-b-[2.5px] border-black pb-3">
+      <div class="flex gap-4 items-center">
+        <div class="w-[70px] h-[60px] shrink-0 flex items-center justify-center relative">
+          ${logoHtml}
+        </div>
+        <div>
+            <div class="text-[10px] font-bold tracking-widest text-slate-800">TRUNG HIEU MINI HOUSE</div>
+            <div class="font-black text-[17px] viet-title mt-1 uppercase">Đơn Phòng Trọ</div>
+            <div class="font-bold viet-title text-[13px] text-slate-700">Tháng ${inv.thang||""} năm ${inv.nam||""}</div>
+        </div>
+      </div>
+      <div class="text-right text-[12px] text-slate-600 font-medium">
+          <div>${inv.nam||2026}</div>
+          <div class="mt-5 font-bold text-black bg-slate-100 px-2 py-1 rounded">Kỳ: ${inv.thang||5}/${inv.nam||2026}</div>
+      </div>
+    </div>
+    
+    <div class="mt-6 grid grid-cols-[90px_1fr] gap-y-2.5 text-[13px]">
+        <div class="text-slate-600">Kính gửi :</div><div class="font-bold text-[14px] uppercase text-blue-900">${tenHtml}</div>
+        <div class="text-slate-600">Ở phòng số:</div><div class="font-black text-[45px] ${roomBg} inline-block px-2 rounded-md w-fit">${inv.maPhong}</div>
+    </div>
+    
+    <div class="mt-5 text-[13px] text-slate-800">Xin thông báo anh/chị biết, tiền thuê phòng và các chi phí dịch vụ khác trong tháng <b class="text-black">${inv.thang||5}</b> như sau:</div>
+    
+    <div class="mt-4 border-[2px] border-[#1e3a8a] rounded overflow-hidden">
+      <table class="w-full border-collapse text-[12px] md:text-[13px]">
+        <thead>
+            <tr class="bg-[#f8fafc] border-b-[2px] border-[#1e3a8a] text-slate-800">
+                <th class="py-2.5 px-2 text-center border-r border-[#1e3a8a] w-[40px]">STT</th>
+                <th class="py-2.5 px-2 text-left border-r border-[#1e3a8a] w-[80px]">Khoản</th>
+                <th class="py-2.5 px-2 text-center border-r border-[#1e3a8a]">Chi tiết</th>
+                <th class="py-2.5 px-2 text-right w-[120px]">Thành Tiền</th>
+            </tr>
+        </thead>
+        <tbody>
+            ${inv.items.map(it=>`<tr class="border-b border-dotted border-slate-300 hover:bg-slate-50"><td class="py-2 px-2 text-center border-r border-[#1e3a8a]">${it.stt??""}</td><td class="py-2 px-2 border-r border-[#1e3a8a] font-semibold text-slate-700">${it.khoan}</td><td class="py-2 px-2 text-center border-r border-[#1e3a8a] text-[11px] md:text-[12px] break-words text-slate-600">${it.chitiet??""}</td><td class="py-2 px-2 text-right font-medium text-black">${it.thanhtien?fmt(it.thanhtien):""}</td></tr>`).join("")}
+            <tr class="bg-[#eff6ff] font-bold border-t-[2px] border-[#1e3a8a] text-blue-900">
+                <td class="py-2.5 px-2 border-r border-[#1e3a8a]"></td>
+                <td class="py-2.5 px-2 border-r border-[#1e3a8a]"></td>
+                <td class="py-2.5 px-2 text-right border-r border-[#1e3a8a]">Cộng:</td>
+                <td class="py-2.5 px-2 text-right">${fmt(inv.tongBang||inv.tongCuoi)}</td>
+            </tr>
+        </tbody>
+      </table>
+    </div>
+    
+    <div class="mt-6 grid grid-cols-[180px_1fr] gap-y-1.5 text-[13px] bg-slate-50 p-4 rounded-lg border border-slate-200">
+        <div class="font-bold text-slate-800">Phần Thanh toán:</div><div></div>
+        <div class="text-slate-600 pl-2">- Số tiền còn nợ tháng trước:</div><div class="font-medium"></div>
+        <div class="text-slate-600 pl-2">- Phải trả tháng này:</div><div class="font-medium">${fmt(inv.phaiTra||inv.tongCuoi)}</div>
+        <div class="font-black text-[14px] mt-2 pt-2 border-t border-slate-300">Tổng Cộng:</div><div class="font-black text-[25px] mt-2 pt-2 border-t border-slate-300 text-red-600">${fmt(inv.tongCuoi||inv.tongBang)}</div>
+    </div>
+    
+    <div class="mt-6">
+        <div class="text-[13px] font-bold text-slate-800">Chi tiết thanh toán:</div>
+        <div class="mt-3 flex gap-4 bg-white p-3 border-2 border-dashed border-blue-200 rounded-xl items-center">
+            <div class="w-[120px] h-[120px] md:w-[130px] md:h-[130px] border border-slate-200 rounded-lg flex flex-col items-center justify-center bg-[#fcfdff] text-[10px] text-center p-1 shrink-0 font-medium overflow-hidden">
+                ${qrHtml}
+            </div>
+            <div class="flex-1 text-[12px] space-y-1.5 text-slate-700">
+                <div class="border-b border-dotted border-slate-300 pb-1 font-bold">STK : <span class="text-blue-700">2308689999</span></div>
+                <div class="border-b border-dotted border-slate-300 pb-1 font-bold">TÊN TK : <span class="text-black">NGUYỄN THÀNH HIẾU</span></div>
+                <div class="border-b border-dotted border-slate-300 pb-1 font-bold">NGÂN HÀNG : VIETCOMBANK</div>
+                <div class="border-b border-dotted border-slate-300 pb-1">NỘI DUNG : <b class="text-black">TÊN - MÃ PHÒNG - DN - SỐ THÁNG</b></div>
+                <div class="pb-1 text-slate-500 italic">VÍ DỤ : NGUYEN VAN HAI A01 DN 09</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="mt-10 flex justify-between text-[13px] px-8 mb-4">
+        <div class="text-center">
+            <div class="font-bold viet-title text-slate-800">Quản Lý Nhà Trọ</div>
+            <div class="mt-16 text-slate-400 italic">(Ký, ghi rõ họ tên)</div>
+        </div>
+        <div class="text-center">
+            <div class="font-bold viet-title text-slate-800">Người Thuê Trọ</div>
+            <div class="mt-16 text-slate-400 italic">(Ký, ghi rõ họ tên)</div>
+        </div>
+    </div>
+  </div>`;
+}
+
+function renderTopList(list){
+  const c=document.getElementById("topScroll");
+  c.innerHTML=list.map(inv=>{
+    const baseClass = inv.isWarning 
+      ? (selectedId===inv.id ? 'border-red-600 bg-red-100 ring-2 ring-red-300 shadow-sm' : 'bg-red-50 hover:border-red-400 border-red-200')
+      : (selectedId===inv.id ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-300 shadow-sm' : 'bg-white hover:border-blue-300 border');
+    const titleClass = inv.isWarning ? 'text-red-700' : (selectedId===inv.id ? 'text-blue-700' : 'text-black');
+    const nameStr = inv.tenKhach || (inv.isWarning ? 'Trống (Có điện/nước)' : '—');
+
+    return `<button data-id="${inv.id}" class="top-chip shrink-0 text-left rounded-xl px-3.5 py-2.5 min-w-[140px] transition-all ${baseClass}">
+      <div class="font-bold text-[14px] viet-title ${titleClass}">${inv.maPhong}</div>
+      <div class="text-[11px] truncate max-w-[110px] mt-0.5 ${inv.isWarning ? 'text-red-600' : 'text-slate-500'}">${nameStr}</div>
+      <div class="text-[12px] font-bold mt-1 ${inv.isWarning ? 'text-red-700' : 'text-emerald-600'}">${fmt(inv.tongCuoi||inv.tongBang)}</div>
+    </button>`;
+  }).join("")||"<div class='text-sm text-slate-400 p-2'>Không tìm thấy phòng</div>";
+  c.querySelectorAll(".top-chip").forEach(b=>b.addEventListener("click",()=>selectRoom(parseInt(b.dataset.id))));
+}
+
+function renderLists(list){
+  renderTopList(list);
+  const html=list.map(inv=>{
+    const listClass = inv.isWarning
+      ? `bg-red-50 ${selectedId===inv.id?'border-l-4 border-red-600 bg-red-100':'border-l-4 border-red-300'}`
+      : `${selectedId===inv.id?'bg-blue-50 border-l-4 border-blue-500':'border-l-4 border-transparent'}`;
+    const textTitle = inv.isWarning ? 'text-red-700' : (selectedId===inv.id?'text-blue-700':'text-slate-800');
+    const textName = inv.isWarning ? 'text-red-600 font-medium' : 'text-slate-500';
+    const nameStr = inv.tenKhach || (inv.isWarning ? 'Trống (Có hoá đơn)' : '—');
+    
+    return `<button data-id="${inv.id}" class="w-full text-left px-4 py-3 hover:bg-slate-50 flex justify-between items-center transition-colors ${listClass}">
+      <div>
+        <div class="font-bold text-[14px] ${textTitle}">${inv.maPhong}</div>
+        <div class="text-[12px] truncate max-w-[140px] mt-0.5 ${textName}">${nameStr}</div>
+      </div>
+      <div class="text-[12px] font-bold ${inv.isWarning ? 'text-red-700' : 'text-emerald-700'}">${fmt(inv.tongCuoi||inv.tongBang).replace(' đ','')}</div>
+    </button>`;
+  }).join("");
+  document.getElementById("leftList").innerHTML=html;
+  document.getElementById("leftListMobile").innerHTML=html;
+  document.getElementById("leftList").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>selectRoom(parseInt(b.dataset.id))));
+  document.getElementById("leftListMobile").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{selectRoom(parseInt(b.dataset.id)); document.getElementById("invoiceBox").scrollIntoView({behavior:"smooth"});}));
+  const cnt=document.getElementById("leftCount"); if(cnt) cnt.innerText=`${list.length} phòng • Theo thứ tự`;
+}
+
+function updateStats(){
+  let tP=0,tD=0,tN=0,tT=0;
+  invoices.forEach(inv=>{ 
+      tP+=inv.items.find(x=>x.khoan.toLowerCase().includes("phòng"))?.thanhtien||0; 
+      tD+=inv.items.find(x=>x.khoan.toLowerCase().includes("điện"))?.thanhtien||0; 
+      tN+=inv.items.find(x=>x.khoan.toLowerCase().includes("nước")||x.khoan.toLowerCase().includes("nuoc"))?.thanhtien||0; 
+      tT+=inv.tongCuoi||inv.tongBang||0; 
+  });
+  document.getElementById("statPhong").innerText=invoices.length;
+  document.getElementById("statTienPhong").innerText=fmt(tP);
+  document.getElementById("statDien").innerText=fmt(tD);
+  document.getElementById("statNuoc").innerText=fmt(tN);
+  document.getElementById("statTong").innerText=fmt(tT);
+}
+
+function selectRoom(id){
+  selectedId=id;
+  const inv=invoices.find(x=>x.id===id); if(!inv) return;
+  document.getElementById("curRoom").innerText=inv.maPhong;
+  
+  const nameLabel = document.getElementById("curName");
+  if (inv.isWarning) {
+      nameLabel.innerHTML = `<span class="text-red-500 font-bold ml-1">• Có phát sinh điện nước!</span>`;
+  } else {
+      nameLabel.innerText = inv.tenKhach?`• ${inv.tenKhach}`:"";
+  }
+  
+  document.getElementById("invoiceBox").innerHTML=renderInvoiceHTML(inv);
+  const f=getFiltered(); renderLists(f); renderDebug();
+}
+
+function getFiltered(){
+  const qTop=document.getElementById("searchTop").value||"";
+  const qLeft=document.getElementById("searchLeft")?.value||document.getElementById("searchLeftMobile")?.value||"";
+  const q=(qTop||qLeft).toLowerCase();
+  if(!q) return invoices;
+  return invoices.filter(inv=>inv.maPhong.toLowerCase().includes(q)||(inv.tenKhach||"").toLowerCase().includes(q));
+}
+
+function renderDebug(){
+  const box=document.getElementById("debugBox"); if(box.classList.contains("hidden")) return;
+  const inv=invoices.find(x=>x.id===selectedId); if(!inv) return;
+  box.innerHTML=`<div class="px-3 py-2 border-b text-[12px] font-bold bg-slate-50">Mapping ${inv.maPhong} (Dòng Excel ${inv.startRow + 1} - ${inv.startRow + 32})</div><div class="overflow-auto max-h-[350px]"><table class="w-full text-[11px]"><thead class="bg-slate-100 sticky top-0 text-slate-600"><tr><th class="p-1.5 border-b text-left">Dòng</th><th class="p-1.5 border-b text-left">Khoản</th><th class="p-1.5 border-b text-left">Mã/Tên</th><th class="p-1.5 border-b text-left">Chi tiết</th><th class="p-1.5 border-b text-right">I Tiền</th></tr></thead><tbody>${inv.rawBlock.map((r,i)=>`<tr class="${[4,5,11,12,13,17,21,22].includes(i)?'bg-amber-50 font-medium':''} hover:bg-slate-50"><td class="p-1.5 border-b text-slate-400">${i}</td><td class="p-1.5 border-b">${r[1]??""}</td><td class="p-1.5 border-b">${r[2]??""}</td><td class="p-1.5 border-b">${r[3]??""}</td><td class="p-1.5 border-b text-right">${r[8]??""}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+async function handleFile(file){
+  const err=document.getElementById("errBox"); err.classList.add("hidden");
+  try{
+    const buf=await file.arrayBuffer(); const wb=XLSX.read(buf,{type:"array"});
+    let found=null; for(const n of wb.SheetNames){ if(n.trim().toLowerCase()==="hoá đơn tháng"){ found=n; break; } }
+    if(!found){ err.innerText=`Lỗi: Không tìm thấy sheet "Hoá đơn tháng". Các sheet hiện có: ${wb.SheetNames.join(", ")}`; err.classList.remove("hidden"); return; }
+    
+    const sheet = wb.Sheets[found];
+    let ref = sheet['!ref'];
+    if (!ref) ref = "A1:K1057";
+    const range = XLSX.utils.decode_range(ref);
+    if (range.e.r < 1056) { 
+        range.e.r = 1056; // 1056 tương đương dòng 1057 trong Excel (index bắt đầu từ 0)
+        sheet['!ref'] = XLSX.utils.encode_range(range); 
+    }
+    
+    const rows = XLSX.utils.sheet_to_json(sheet, {header: 1, defval: null, blankrows: true});
+    
+    const parsed = processRows(rows);
+    loadParsedData(parsed, err);
+  }catch(e){ err.innerText="Lỗi đọc file: "+e.message; err.classList.remove("hidden"); }
+}
+
+function loadParsedData(parsed, err){
+  if(!parsed.length){ err.innerText="Lỗi: Không tìm thấy dữ liệu phòng nào hợp lệ."; err.classList.remove("hidden"); return false; }
+
+  invoices=parsed; fileMeta={thang:parsed[0].thang||5, nam:parsed[0].nam||2026};
+
+  document.getElementById("uploadZone").classList.add("hidden");
+  document.getElementById("statsBar").classList.remove("hidden");
+  document.getElementById("topListWrap").classList.remove("hidden");
+  document.getElementById("content").classList.remove("hidden");
+  document.getElementById("btnBatch").disabled=false;
+  document.getElementById("btnExcel").disabled=false;
+
+  updateStats(); renderLists(invoices); selectRoom(invoices[0].id);
+  return true;
+}
+
+async function fetchFromGoogleSheet(){
+  const err=document.getElementById("errBox"); err.classList.add("hidden");
+  const url=(settings.gasUrl||"").trim();
+  if(!url){
+    alert("Chưa có URL Google Apps Script. Vào ⚙️ Cài đặt để nhập URL Web App trước.");
+    document.getElementById("btnSettings").click();
+    return;
+  }
+  const btn=document.getElementById("btnSheet"); const orig=btn.innerText;
+  btn.innerText="Đang tải..."; btn.disabled=true;
+  try{
+    const res = await fetch(url, {method:"GET"});
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if(data && data.error) throw new Error(data.error);
+
+    // Chấp nhận 2 dạng phản hồi từ Apps Script:
+    // 1) Mảng 2 chiều thuần: [[...],[...],...]
+    // 2) { rows: [[...],[...],...] }
+    const rows = Array.isArray(data) ? data : (Array.isArray(data.rows) ? data.rows : null);
+    if(!rows) throw new Error("Định dạng dữ liệu trả về không hợp lệ (cần mảng 2 chiều hoặc {rows:[...]})");
+
+    // Chuẩn hoá: ô rỗng "" -> null, để processRows() xử lý giống lúc đọc Excel
+    const normalized = rows.map(r => Array.isArray(r) ? r.map(v => (v==="" ? null : v)) : r);
+
+    const parsed = processRows(normalized);
+    loadParsedData(parsed, err);
+  }catch(e){
+    err.innerText = "Lỗi tải từ Google Sheet: " + e.message + ". Kiểm tra lại URL, và trong Deploy > Web app, mục \"Ai có quyền truy cập\" phải để \"Bất kỳ ai\".";
+    err.classList.remove("hidden");
+    document.getElementById("uploadZone").classList.remove("hidden");
+  }
+  btn.innerText=orig; btn.disabled=false;
+}
+document.getElementById("btnSheet").onclick = fetchFromGoogleSheet;
+
+function downloadImage(canvas, filename){
+  if(canvas.toBlob){
+    canvas.toBlob(function(blob){
+      if(!blob){ const url=canvas.toDataURL("image/png"); const a=document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); return; }
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a"); a.href=url; a.download=filename; document.body.appendChild(a); a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },1000);
+    }, "image/png");
+  } else {
+    const url=canvas.toDataURL("image/png");
+    const a=document.createElement("a"); a.href=url; a.download=filename; a.click();
+  }
+}
+
+document.getElementById("uploadZone").onclick=()=>document.getElementById("fileInput").click();
+document.getElementById("btnChoose").onclick=(e)=>{ e.stopPropagation(); document.getElementById("fileInput").click(); };
+document.getElementById("btnUpload").onclick=()=>document.getElementById("fileInput").click();
+document.getElementById("fileInput").onchange=e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); };
+
+["dragover","dragenter"].forEach(ev=>document.getElementById("uploadZone").addEventListener(ev,e=>{e.preventDefault();}));
+document.getElementById("uploadZone").addEventListener("drop",e=>{e.preventDefault(); if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);});
+
+document.getElementById("searchTop").addEventListener("input",()=>renderLists(getFiltered()));
+document.getElementById("searchLeft")?.addEventListener("input",()=>{document.getElementById("searchLeftMobile").value=document.getElementById("searchLeft").value; renderLists(getFiltered());});
+document.getElementById("searchLeftMobile")?.addEventListener("input",()=>{document.getElementById("searchLeft").value=document.getElementById("searchLeftMobile").value; renderLists(getFiltered());});
+
+document.getElementById("scrollLeft").onclick=()=>document.getElementById("topScroll").scrollBy({left:-300, behavior:"smooth"});
+document.getElementById("scrollRight").onclick=()=>document.getElementById("topScroll").scrollBy({left:300, behavior:"smooth"});
+
+document.getElementById("btnDebug").onclick=()=>{ const b=document.getElementById("debugBox"); b.classList.toggle("hidden"); renderDebug(); };
+
+document.getElementById("btnPngOne").onclick=async()=>{
+  const inv=invoices.find(x=>x.id===selectedId); if(!inv) return;
+  const btn=document.getElementById("btnPngOne"); const origText=btn.innerHTML;
+  btn.innerText="Đang tạo..."; btn.disabled=true; btn.classList.add("opacity-50");
+  try{
+    const el=document.getElementById("invoiceBox").querySelector("#invInner");
+    const canvas=await html2canvas(el,{scale: 2, backgroundColor:"#fff", useCORS:true, logging:false});
+
+    if(!navigator.clipboard || !window.ClipboardItem){
+      throw new Error("Trình duyệt không hỗ trợ copy ảnh trực tiếp. Vui lòng dùng Chrome/Edge mới nhất.");
+    }
+
+    const blob=await new Promise(res=>canvas.toBlob(res,"image/png"));
+    if(!blob) throw new Error("Không tạo được ảnh.");
+
+    await navigator.clipboard.write([ new ClipboardItem({ "image/png": blob }) ]);
+
+    btn.innerText="✅ Đã copy!";
+    setTimeout(()=>{ btn.innerHTML=origText; btn.disabled=false; btn.classList.remove("opacity-50"); },1500);
+    return;
+  }catch(e){ alert("Lỗi copy ảnh: "+e.message); }
+  btn.innerHTML=origText; btn.disabled=false; btn.classList.remove("opacity-50");
+};
+
+document.getElementById("btnExcel").onclick=()=>{
+  const wsData=[["Mã phòng","Tên","Tháng","Năm","Tiền phòng","Chi tiết điện","Tiền điện","Chi tiết nước","Tiền nước","Tổng"]];
+  invoices.forEach(inv=>{
+    const tp=inv.items.find(x=>x.khoan.toLowerCase().includes("phòng"))?.thanhtien||0;
+    const td=inv.items.find(x=>x.khoan.toLowerCase().includes("điện"));
+    const tn=inv.items.find(x=>x.khoan.toLowerCase().includes("nước")||x.khoan.toLowerCase().includes("nuoc"));
+    wsData.push([inv.maPhong, inv.tenKhach, inv.thang, inv.nam, tp, td?.chitiet||"", td?.thanhtien||0, tn?.chitiet||"", tn?.thanhtien||0, inv.tongCuoi||inv.tongBang]);
+  });
+  const ws=XLSX.utils.aoa_to_sheet(wsData); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "TongHop"); 
+  XLSX.writeFile(wb, `TongHop_HoaDon_T${fileMeta.thang}_${fileMeta.nam}.xlsx`);
+};
+
+document.getElementById("btnBatch").onclick=async()=>{
+  if(!invoices.length) return;
+  const btn = document.getElementById("btnBatch");
+  btn.disabled = true;
+  
+  const prog=document.getElementById("batchProgress"), txt=document.getElementById("batchText"), bar=document.getElementById("batchBar"), pct=document.getElementById("batchPercent"), renderDiv=document.getElementById("batchRender");
+  prog.classList.remove("hidden"); 
+  const zip=new JSZip();
+  
+  for(let i=0;i<invoices.length;i++){
+    const inv=invoices[i]; 
+    const percent = Math.round(((i+1)/invoices.length)*100);
+    txt.innerText=`Đang tạo PNG: ${inv.maPhong} (${i+1}/${invoices.length})`; 
+    bar.style.width=`${percent}%`;
+    pct.innerText = `${percent}%`;
+    
+    renderDiv.innerHTML=renderInvoiceHTML(inv);
+    try{
+      const el=renderDiv.firstElementChild;
+      const canvas=await html2canvas(el,{scale:2, backgroundColor:"#fff", useCORS:true, logging:false});
+      const blob=await new Promise(res=>canvas.toBlob(res,"image/png"));
+      if(blob) zip.file(`HoaDon_${inv.maPhong}_T${inv.thang}_${inv.nam}.png`, blob);
+    }catch(e){ console.log("Lỗi tạo phòng", inv.maPhong, e); }
+    
+    await new Promise(r=>setTimeout(r,80));
+  }
+  
+  bar.style.width="100%"; 
+  pct.innerText = "100%";
+  txt.innerText="Đang đóng gói file ZIP...";
+  
+  const content=await zip.generateAsync({type:"blob"});
+  const url=URL.createObjectURL(content); 
+  const a=document.createElement("a"); 
+  a.href=url; 
+  a.download=`HoaDon_TatCa_Phong_T${fileMeta.thang}_${fileMeta.nam}.zip`; 
+  document.body.appendChild(a); 
+  a.click();
+  
+  setTimeout(()=>{ 
+      URL.revokeObjectURL(url); 
+      a.remove(); 
+      prog.classList.add("hidden"); 
+      btn.disabled = false;
+  },2000);
+};
+
+// ===== PWA: Đăng ký Service Worker để chạy như app thật (offline khung sườn, icon, standalone) =====
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW lỗi:', err));
+  });
+}
+</script>
+</body>
+</html>
